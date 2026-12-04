@@ -1,0 +1,5 @@
+name = "mini-blueprint"
+defaultTargets = ["Blueprint"]
+
+[[lean_lib]]
+name = "Blueprint"

@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Python sources
+        run: python -c "import pathlib, subprocess, sys; subprocess.check_call([sys.executable, '-m', 'py_compile', *map(str, sorted(pathlib.Path('scripts').glob('*.py'))), *map(str, sorted(pathlib.Path('tests').glob('*.py')))])"
+      - name: Run unit and example tests
+        run: python -m unittest discover -s tests -v
+      - name: Check all bundled examples
+        shell: bash
+        run: |
+          python scripts/check_cards.py --root examples/mini-blueprint
+          python scripts/coverage_audit.py --root examples/mini-blueprint
+          python scripts/check_cards.py --root examples/yoneda-blueprint
+          python scripts/coverage_audit.py --root examples/yoneda-blueprint
+          python scripts/check_cards.py --root examples/audit-demo
+          python scripts/coverage_audit.py --root examples/audit-demo
+
+  lean-integration:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache elan and pinned toolchains
+        id: elan-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/**/lean-toolchain') }}
+      - name: Install elan (Linux and macOS)
+        if: runner.os != 'Windows' && steps.elan-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh --output "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --no-modify-path --default-toolchain none
+      - name: Install elan (Windows)
+        if: runner.os == 'Windows' && steps.elan-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "elan.zip"
+          $installerDir = Join-Path $env:RUNNER_TEMP "elan-installer"
+          Invoke-WebRequest -Uri "https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $installerDir -Force
+          & (Join-Path $installerDir "elan-init.exe") -y --no-modify-path --default-toolchain none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Configure Lake (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          test -x "$HOME/.elan/bin/lake"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          echo "FORMALIZER_LAKE=$HOME/.elan/bin/lake" >> "$GITHUB_ENV"
+      - name: Configure Lake (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = Join-Path $HOME ".elan/bin"
+          $lake = Join-Path $bin "lake.exe"
+          if (-not (Test-Path -LiteralPath $lake -PathType Leaf)) { throw "Lake not installed" }
+          $bin >> $env:GITHUB_PATH
+          "FORMALIZER_LAKE=$lake" >> $env:GITHUB_ENV
+      - name: Strict Lean verification
+        shell: bash
+        run: |
+          python scripts/verify.py --root examples/mini-blueprint --strict
+          python scripts/verify.py --root examples/yoneda-blueprint --strict
+          python scripts/verify.py --root examples/audit-demo --strict
+      - name: Run full suite with Lake
+        run: python -m unittest discover -s tests -v

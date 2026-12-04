@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 656" width="100%" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <title>Agentic Lean 4 Formalizer — 角色分工架构图</title>
+  <defs>
+    <marker id="arr-blue-zh" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#3B82C4"/>
+    </marker>
+    <marker id="arr-green-zh" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#2A9D7C"/>
+    </marker>
+    <marker id="arr-purple-zh" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#6F63C8"/>
+    </marker>
+    <marker id="arr-amber-zh" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#C97B12"/>
+    </marker>
+  </defs>
+
+  <!-- 浅色圆角画布底，兼顾 GitHub 深浅主题 -->
+  <rect x="1" y="1" width="678" height="654" rx="14" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+
+  <!-- 顶部图例（居中，4 种语义色） -->
+  <rect x="100" y="18" width="12" height="12" rx="3" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1"/>
+  <text x="118" y="28" font-size="12" font-weight="500" fill="#1F2937">起草与证明</text>
+
+  <rect x="220" y="18" width="12" height="12" rx="3" fill="#9FE1CB" stroke="#5DCAA5" stroke-width="1"/>
+  <text x="238" y="28" font-size="12" font-weight="500" fill="#1F2937">本地机械验收</text>
+
+  <rect x="352" y="18" width="12" height="12" rx="3" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1"/>
+  <text x="370" y="28" font-size="12" font-weight="500" fill="#1F2937">独立只读审核</text>
+
+  <rect x="484" y="18" width="12" height="12" rx="3" fill="#FAC775" stroke="#EF9F27" stroke-width="1"/>
+  <text x="502" y="28" font-size="12" font-weight="500" fill="#1F2937">人类作者拍板</text>
+
+  <!-- 1. Orchestrator 主代理 -->
+  <rect x="90" y="48" width="500" height="62" rx="10" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="116" cy="79" r="12" fill="#0C447C"/>
+  <text x="116" y="83" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">1</text>
+  <text x="348" y="72" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Orchestrator 主代理</text>
+  <text x="348" y="93" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">排优先级 · 写 ≤50 行紧凑规格 · 负责最终验收</text>
+
+  <!-- 连线 1 -> 2/3 -->
+  <line x1="340" y1="110" x2="340" y2="146" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-zh)"/>
+  <text x="352" y="133" font-size="12" font-weight="500" fill="#374151">spec.md + 一行签名提示</text>
+
+  <!-- 2 & 3. 起草与证明层容器 -->
+  <rect x="52" y="148" width="576" height="104" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="68" y="168" font-size="12" font-weight="600" fill="#374151">起草与证明层（API / CLI / Mock 任选 · 预算充足时可合并）</text>
+
+  <!-- 2. Drafter -->
+  <rect x="72" y="180" width="218" height="58" rx="8" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="94" cy="209" r="11" fill="#0C447C"/>
+  <text x="94" y="213" font-size="11" font-weight="700" text-anchor="middle" fill="#FFFFFF">2</text>
+  <text x="192" y="203" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Drafter 起草</text>
+  <text x="192" y="222" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">起草骨架与常规证明</text>
+
+  <!-- 连线 Drafter -> Prover -->
+  <line x1="290" y1="209" x2="384" y2="209" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-zh)"/>
+  <text x="338" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#374151">stuck.md</text>
+
+  <!-- 3. Prover -->
+  <rect x="388" y="180" width="220" height="58" rx="8" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="410" cy="209" r="11" fill="#0C447C"/>
+  <text x="410" y="213" font-size="11" font-weight="700" text-anchor="middle" fill="#FFFFFF">3</text>
+  <text x="508" y="203" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Prover 攻坚</text>
+  <text x="508" y="222" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">按序升级模型 · 落地修复补丁</text>
+
+  <!-- 连线 起草/攻坚 -> 本地验证 -->
+  <line x1="181" y1="238" x2="181" y2="286" stroke="#2A9D7C" stroke-width="2" marker-end="url(#arr-green-zh)"/>
+  <text x="191" y="272" font-size="12" font-weight="500" fill="#374151">Lean 模块代码</text>
+
+  <line x1="498" y1="238" x2="498" y2="286" stroke="#2A9D7C" stroke-width="2" marker-end="url(#arr-green-zh)"/>
+  <text x="508" y="272" font-size="12" font-weight="500" fill="#374151">候选修复补丁</text>
+
+  <!-- 4. 本地机械验收 -->
+  <rect x="72" y="290" width="536" height="64" rx="10" fill="#9FE1CB" stroke="#5DCAA5" stroke-width="1.5"/>
+  <circle cx="98" cy="322" r="12" fill="#085041"/>
+  <text x="98" y="326" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">4</text>
+  <text x="348" y="315" font-size="14" font-weight="700" text-anchor="middle" fill="#085041">本地机械验收（0 LLM 消耗）</text>
+  <text x="348" y="336" font-size="12" font-weight="400" text-anchor="middle" fill="#085041">lake build · verify.py --strict（传递公理白名单）· check_cards.py</text>
+
+  <!-- 严格只读隔离边界线 -->
+  <line x1="52" y1="382" x2="628" y2="382" stroke="#AFA9EC" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="424" y="370" width="196" height="22" rx="11" fill="#F3F2FD" stroke="#AFA9EC" stroke-width="1"/>
+  <text x="522" y="385" font-size="11" font-weight="600" text-anchor="middle" fill="#3C3489">严格只读隔离 · 全新会话</text>
+
+  <!-- 连线 验收 -> 独立审核 -->
+  <line x1="340" y1="354" x2="340" y2="410" stroke="#6F63C8" stroke-width="2" marker-end="url(#arr-purple-zh)"/>
+  <rect x="114" y="369" width="216" height="24" rx="6" fill="#FFFFFF"/>
+  <text x="326" y="385" font-size="12" font-weight="500" text-anchor="end" fill="#374151">纯签名包（剥离证明体）+ canary</text>
+
+  <!-- 5. 独立只读 Auditor -->
+  <rect x="90" y="414" width="500" height="64" rx="10" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.5"/>
+  <circle cx="116" cy="446" r="12" fill="#3C3489"/>
+  <text x="116" y="450" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">5</text>
+  <text x="348" y="439" font-size="14" font-weight="700" text-anchor="middle" fill="#3C3489">独立只读 Auditor</text>
+  <text x="348" y="460" font-size="12" font-weight="400" text-anchor="middle" fill="#3C3489">核查翻译忠实度、空真与输入范围 · 只出 Fix Spec，绝不写代码</text>
+
+  <!-- 左分支：改动原命题 -> 人类作者拍板 -->
+  <line x1="205" y1="478" x2="205" y2="518" stroke="#C97B12" stroke-width="2" marker-end="url(#arr-amber-zh)"/>
+  <text x="215" y="502" font-size="12" font-weight="500" fill="#633806">改原命题 -&gt; needs-human</text>
+
+  <rect x="72" y="522" width="254" height="58" rx="10" fill="#FAC775" stroke="#EF9F27" stroke-width="1.5"/>
+  <text x="199" y="546" font-size="14" font-weight="700" text-anchor="middle" fill="#633806">人类作者拍板</text>
+  <text x="199" y="565" font-size="12" font-weight="400" text-anchor="middle" fill="#633806">确认是否修改卡片数学陈述</text>
+
+  <!-- 左侧回流线：人类拍板 -> Orchestrator -->
+  <path d="M 72 551 L 26 551 Q 18 551 18 543 L 18 87 Q 18 79 26 79 L 86 79" fill="none" stroke="#C97B12" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arr-amber-zh)"/>
+
+  <!-- 右分支：不改原命题的 Fix Spec -> 回 Prover 闭环 -->
+  <line x1="485" y1="478" x2="485" y2="518" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-zh)"/>
+  <text x="495" y="502" font-size="12" font-weight="500" fill="#0C447C">纯代码 Fix Spec</text>
+
+  <rect x="354" y="522" width="254" height="58" rx="10" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <text x="481" y="546" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">修补与独立复审闭环</text>
+  <text x="481" y="565" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">回交 Prover -&gt; 重验 -&gt; 全新复审</text>
+
+  <!-- 右侧回流线：修补闭环 -> Prover -->
+  <path d="M 608 551 L 652 551 Q 660 551 660 543 L 660 217 Q 660 209 652 209 L 612 209" fill="none" stroke="#3B82C4" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arr-blue-zh)"/>
+
+  <!-- 底部升级台账条 -->
+  <rect x="72" y="598" width="536" height="38" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="340" y="621" font-size="12" font-weight="500" text-anchor="middle" fill="#374151">ledger.jsonl（仅记元数据）— 记录各角色收口分布、轮数、token 与 canary 召回率</text>
+</svg>

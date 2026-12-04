@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 656" width="100%" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <title>Agentic Lean 4 Formalizer — Role Architecture</title>
+  <defs>
+    <marker id="arr-blue-7k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#3B82C4"/>
+    </marker>
+    <marker id="arr-green-7k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#2A9D7C"/>
+    </marker>
+    <marker id="arr-purple-7k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#6F63C8"/>
+    </marker>
+    <marker id="arr-amber-7k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#C97B12"/>
+    </marker>
+  </defs>
+
+  <!-- Crisp theme-safe card canvas -->
+  <rect x="1" y="1" width="678" height="654" rx="14" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+
+  <!-- Legend (top bar, centered, 4 semantic colors) -->
+  <rect x="90" y="18" width="12" height="12" rx="3" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1"/>
+  <text x="108" y="28" font-size="12" font-weight="500" fill="#1F2937">Write &amp; Prove</text>
+
+  <rect x="214" y="18" width="12" height="12" rx="3" fill="#9FE1CB" stroke="#5DCAA5" stroke-width="1"/>
+  <text x="232" y="28" font-size="12" font-weight="500" fill="#1F2937">Local Verifier</text>
+
+  <rect x="340" y="18" width="12" height="12" rx="3" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1"/>
+  <text x="358" y="28" font-size="12" font-weight="500" fill="#1F2937">Read-Only Auditor</text>
+
+  <rect x="494" y="18" width="12" height="12" rx="3" fill="#FAC775" stroke="#EF9F27" stroke-width="1"/>
+  <text x="512" y="28" font-size="12" font-weight="500" fill="#1F2937">Human Gate</text>
+
+  <!-- 1. Orchestrator -->
+  <rect x="90" y="48" width="500" height="62" rx="10" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="116" cy="79" r="12" fill="#0C447C"/>
+  <text x="116" y="83" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">1</text>
+  <text x="348" y="72" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Orchestrator</text>
+  <text x="348" y="93" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">Scopes blueprint cards · writes &lt;=50-line specs · approves final state</text>
+
+  <!-- Arrow 1 -> 2/3 -->
+  <line x1="340" y1="110" x2="340" y2="146" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-7k)"/>
+  <text x="352" y="133" font-size="12" font-weight="500" fill="#374151">spec.md + signature hints</text>
+
+  <!-- 2 & 3. Write & Prove Tier Container -->
+  <rect x="52" y="148" width="576" height="104" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2"/>
+  <text x="68" y="168" font-size="12" font-weight="600" fill="#374151">Write &amp; Prove Tier (API / CLI / Mock — mergeable if budget allows)</text>
+
+  <!-- 2. Drafter -->
+  <rect x="72" y="180" width="218" height="58" rx="8" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="94" cy="209" r="11" fill="#0C447C"/>
+  <text x="94" y="213" font-size="11" font-weight="700" text-anchor="middle" fill="#FFFFFF">2</text>
+  <text x="192" y="203" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Drafter</text>
+  <text x="192" y="222" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">Skeletons &amp; routine proofs</text>
+
+  <!-- Arrow Drafter -> Prover -->
+  <line x1="290" y1="209" x2="384" y2="209" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-7k)"/>
+  <text x="338" y="200" font-size="12" font-weight="600" text-anchor="middle" fill="#374151">stuck.md</text>
+
+  <!-- 3. Prover -->
+  <rect x="388" y="180" width="220" height="58" rx="8" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <circle cx="410" cy="209" r="11" fill="#0C447C"/>
+  <text x="410" y="213" font-size="11" font-weight="700" text-anchor="middle" fill="#FFFFFF">3</text>
+  <text x="508" y="203" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Prover</text>
+  <text x="508" y="222" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">Escalation model list &amp; patches</text>
+
+  <!-- Arrows Write/Prove -> Local Verifier -->
+  <line x1="181" y1="238" x2="181" y2="286" stroke="#2A9D7C" stroke-width="2" marker-end="url(#arr-green-7k)"/>
+  <text x="191" y="272" font-size="12" font-weight="500" fill="#374151">Lean modules</text>
+
+  <line x1="498" y1="238" x2="498" y2="286" stroke="#2A9D7C" stroke-width="2" marker-end="url(#arr-green-7k)"/>
+  <text x="508" y="272" font-size="12" font-weight="500" fill="#374151">patch proposals</text>
+
+  <!-- 4. Local Mechanical Verifier -->
+  <rect x="72" y="290" width="536" height="64" rx="10" fill="#9FE1CB" stroke="#5DCAA5" stroke-width="1.5"/>
+  <circle cx="98" cy="322" r="12" fill="#085041"/>
+  <text x="98" y="326" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">4</text>
+  <text x="348" y="315" font-size="14" font-weight="700" text-anchor="middle" fill="#085041">Local Mechanical Verifier (0 LLM tokens)</text>
+  <text x="348" y="336" font-size="12" font-weight="400" text-anchor="middle" fill="#085041">lake build · verify.py --strict (axiom whitelist) · check_cards.py</text>
+
+  <!-- Read-only isolation boundary -->
+  <line x1="52" y1="382" x2="628" y2="382" stroke="#AFA9EC" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="406" y="370" width="214" height="22" rx="11" fill="#F3F2FD" stroke="#AFA9EC" stroke-width="1"/>
+  <text x="513" y="385" font-size="11" font-weight="600" text-anchor="middle" fill="#3C3489">READ-ONLY · FRESH SESSION</text>
+
+  <!-- Arrow Verifier -> Auditor -->
+  <line x1="340" y1="354" x2="340" y2="410" stroke="#6F63C8" stroke-width="2" marker-end="url(#arr-purple-7k)"/>
+  <rect x="74" y="369" width="256" height="24" rx="6" fill="#FFFFFF"/>
+  <text x="326" y="385" font-size="12" font-weight="500" text-anchor="end" fill="#374151">signature-only bundle + hidden canary</text>
+
+  <!-- 5. Independent Read-Only Auditor -->
+  <rect x="90" y="414" width="500" height="64" rx="10" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.5"/>
+  <circle cx="116" cy="446" r="12" fill="#3C3489"/>
+  <text x="116" y="450" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">5</text>
+  <text x="348" y="439" font-size="14" font-weight="700" text-anchor="middle" fill="#3C3489">Independent Read-Only Auditor</text>
+  <text x="348" y="460" font-size="12" font-weight="400" text-anchor="middle" fill="#3C3489">Audits faithfulness, vacuity &amp; input scope · outputs Fix Specs only</text>
+
+  <!-- Branch Left: Statement change -> Human Gate -->
+  <line x1="205" y1="478" x2="205" y2="518" stroke="#C97B12" stroke-width="2" marker-end="url(#arr-amber-7k)"/>
+  <text x="215" y="502" font-size="12" font-weight="500" fill="#633806">changes_statement -&gt; needs-human</text>
+
+  <rect x="72" y="522" width="254" height="58" rx="10" fill="#FAC775" stroke="#EF9F27" stroke-width="1.5"/>
+  <text x="199" y="546" font-size="14" font-weight="700" text-anchor="middle" fill="#633806">Human Author Gate</text>
+  <text x="199" y="565" font-size="12" font-weight="400" text-anchor="middle" fill="#633806">Approves or rejects math changes</text>
+
+  <!-- Left return rail: Human Author -> Orchestrator -->
+  <path d="M 72 551 L 26 551 Q 18 551 18 543 L 18 87 Q 18 79 26 79 L 86 79" fill="none" stroke="#C97B12" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arr-amber-7k)"/>
+
+  <!-- Branch Right: Code-only Fix Spec -> Prover -->
+  <line x1="485" y1="478" x2="485" y2="518" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-7k)"/>
+  <text x="495" y="502" font-size="12" font-weight="500" fill="#0C447C">code-only Fix Spec</text>
+
+  <rect x="354" y="522" width="254" height="58" rx="10" fill="#B5D4F4" stroke="#85B7EB" stroke-width="1.5"/>
+  <text x="481" y="546" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Patch &amp; Re-audit Loop</text>
+  <text x="481" y="565" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">Back to Prover -&gt; verify -&gt; fresh audit</text>
+
+  <!-- Right return rail: Patch Loop -> Prover -->
+  <path d="M 608 551 L 652 551 Q 660 551 660 543 L 660 217 Q 660 209 652 209 L 612 209" fill="none" stroke="#3B82C4" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arr-blue-7k)"/>
+
+  <!-- Bottom Ledger Strip -->
+  <rect x="72" y="598" width="536" height="38" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="340" y="621" font-size="12" font-weight="500" text-anchor="middle" fill="#374151">ledger.jsonl (metadata only) — Drafter / Prover / Auditor outcomes, rounds, tokens &amp; canary recall</text>
+</svg>

@@ -1,0 +1,22 @@
+[paths]
+cards = "cards"
+math = "math"
+targets = ["claims"]
+lean = "lean"
+lean_lib = "Blueprint"
+literature = "Literature.md"
+
+[lean]
+module_system = false
+
+[roles.drafter]
+backend = "mock"
+model = "mock-drafter"
+
+[roles.prover]
+backend = "mock"
+models = ["mock-prover"]
+
+[roles.auditor]
+backend = "mock"
+model = "mock-auditor"

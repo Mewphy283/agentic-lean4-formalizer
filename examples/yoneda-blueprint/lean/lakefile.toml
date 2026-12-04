@@ -1,0 +1,5 @@
+name = "yoneda-blueprint"
+defaultTargets = ["Yoneda"]
+
+[[lean_lib]]
+name = "Yoneda"

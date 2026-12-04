@@ -1,0 +1,47 @@
+[paths]
+cards = "cards"
+math = "math"
+targets = ["claims"]
+lean = "lean"
+lean_lib = "Blueprint"
+literature = "Literature.md" # inside lean dir
+
+[lean]
+lake = ""
+module_system = false
+allowed_axioms = ["propext", "Classical.choice", "Quot.sound"]
+max_module_lines = 280
+
+[policy]
+deferred = []
+forbidden = [
+  "sorry", "admit", "axiom", "#eval", "run_cmd", "IO.Process",
+  "unsafe", "implemented_by", "extern", "initialize", "debug.skipKernelTC"
+]
+require_human_for_statement_change = true
+
+[roles.drafter]
+backend = "api"
+model = "your-budget-model"
+base_url_env = "DRAFTER_BASE_URL"
+api_key_env = "DRAFTER_API_KEY"
+params = { stream = true, reasoning_effort = "low", temperature = 0.2 }
+
+[roles.prover]
+backend = "cli"
+argv = ["your-cli", "exec", "--model", "{model}", "-"]
+models = ["your-strong-coder"]
+base_url_env = "PROVER_BASE_URL"
+api_key_env = "PROVER_API_KEY"
+params = {}
+
+[roles.auditor]
+backend = "cli"
+argv = ["your-cli", "exec", "--read-only", "--model", "{model}", "-"]
+model = "your-strongest-reasoner"
+base_url_env = "AUDITOR_BASE_URL"
+api_key_env = "AUDITOR_API_KEY"
+params = {}
+
+[hooks]
+post_verify = []
