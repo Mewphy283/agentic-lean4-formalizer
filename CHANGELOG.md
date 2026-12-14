@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.0 (2026-12-14)
+
+Major field-driven upgrade decoupling daily single-card proof iteration, contract-pinned formal acceptance, and per-attempt benchmark telemetry.
+
+### Highlights
+- **Scoped daily checks vs. full-library integration (scope change):** Separate routine proof work, formal delivery, and optional measurement in streamlined 44-line bilingual `SKILL.md` / `SKILL.zh-CN.md` entry points. `verify.py --card ID` and `check_cards.py --card ID` now check only the selected card, its outgoing links, and its compiled module closure (plus configurable `lean.verify_timeout` and prose `.lean` link handling); omit `--card` for full-library integration.
+- **Contract-pinned verification & strict signature bundles:** Pre-draft `contract.json` SHA-256 pinning (`--contract`, `--contract-sha256`, `--contract-report`) verifies exact compiled declaration types, clean downstream `$decl` usage probes, and compiled import-graph fingerprints. `audit_bundle.py --strict` resolves structure projections, scoped instances, and inline attribute/section prefixes, includes complete relevant definitions by default, and blocks truncated evidence.
+- **Review-time independence & audit controls:** Check Auditor separation against declared `--contributor-model` entries and recorded `--run-id` solver identities (`unknown` without contributor evidence; diagnostic-only alongside `degraded`). Require create-only verdict files, support `--audit-workdir` external directory execution and `--regression` follow-up labeling, and add `expected_any` phrase matching for canary scoring.
+- **Worker block-indent normalization, check caching & repair attribution:** Normalize uniform block indentation across fenced, unfenced, and `by`-prefixed tactic responses in `lean_worker.py`; reuse identical candidate checks within a single invocation and short-circuit lexical policy failures before invoking Lean; pair retries with the submitted fragment and diagnostics under `--max-calls`, `--max-sources`, and `--time-budget` (`--evidence-dir`); and add `scripts/check_repair.py` for visible symbol disambiguation and isolated syntactic-block cross-replay.
+- **Scoped run observations & cost accounting:** Support isolated run ledgers (`--run-id`), five-way token breakdowns (`prompt`, `cached`, `cache_write`, `completion`, `reasoning`) with automatic `reasoning_effort` extraction, idempotent host-session transcript imports (`Antigravity`, `Claude Code`, `Codex`), Lean subprocess metrics, per-card rollups (`coverage_audit.py --by-card`), and separate versioned API-equivalent pricing (`--prices`).
+- **Battle-tested role routing & multi-model benchmarks:** Document controlled multi-model results and production role recommendations (`Orchestrator`, `Drafter/Prover`, `Auditor`) in bilingual `README.md` / `README.zh-CN.md`.
+
 ## v0.1.0 (2026-12-04)
 
 Initial public release of **Agentic Lean 4 Formalizer**.

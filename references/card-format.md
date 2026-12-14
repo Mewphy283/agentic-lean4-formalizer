@@ -28,6 +28,7 @@ This illustrates the actual [bound card](../examples/mini-blueprint/cards/math/t
 ## Fields and sections
 
 - `kind` is required on every card. A math card of kind `theorem`, `proposition`, `lemma`, or `corollary` must have nonempty `## Assumptions`, `## Statement` and `## Proof`. An `assumption` card requires `status: assumed`, Assumptions and Statement, with Proof optional. Use `kind: setting` for definitions/setup; state semantics and assumptions explicitly even where the structural checker does not require them.
+- For `setting` and `definition`, strict review needs explicit assumptions and semantics. A `## Construction` or `## Definition` section can supply the statement. Keep proof material in a separate section.
 - `formalize: deferred` marks work intentionally postponed. It does not make the target dependency closure complete.
 - Use a meaningful H1 title. Any math card with a `## Lean` section must include a line of the exact form `Coverage: full.`, `Coverage: partial.`, `Coverage: input.`, or `Coverage: setting.` and at least one valid declaration link.
 
@@ -42,7 +43,7 @@ No Lean section is reported as `open`; it is not a fifth valid Coverage value.
 
 ## Links and sources
 
-Use relative Markdown links to dependency cards. Local links are resolved against the linking file's directory; the card checker requires them to refer to existing files inside the blueprint root (external URLs and pure anchors are not checked). For Lean links, use the qualified declaration as link text and its actual source `.lean` file under the configured library source directory as the destination. The verifier checks origin and axioms, not just existence.
+Use relative Markdown links to dependency cards. Local links are resolved against the linking file's directory; the card checker requires them to refer to existing files inside the blueprint root (external URLs and pure anchors are not checked). For Lean links, use the qualified declaration as link text and its actual source `.lean` file under the configured library source directory as the destination. An in-text link with a descriptive multi-word label can refer to an existing library file. It contributes no declaration. The verifier checks origin and axioms.
 
 Register explicit input provenance, exact statement/scope and corresponding declaration in `Literature.md` in the Lean directory (or configured alternative). Use an H2 heading containing the card ID for reliable briefing/auditing. See the [input register](../examples/mini-blueprint/lean/Literature.md) and [assumption card](../examples/mini-blueprint/cards/math/closed-form-input.md). Never introduce an unjustified global axiom.
 

@@ -1,158 +1,84 @@
 # Agentic Lean 4 Formalizer
 
-[English](README.md)
+[English](README.md) · [代理手册](SKILL.zh-CN.md) · [配置说明](docs/configuration.md) · [审核案例](docs/audit-case-study.zh-CN.md)
 
-Lean 内核能拦住所有证明里的漏洞，**但它拦不住「写歪了的命题」**。让大模型把数学定理翻译成 Lean 4，很容易拿到一个零 `sorry`、编译全绿的结果——仔细一看，却偷偷把 `∃ C, ∀ n` 换成了 `∀ n, ∃ C`，把 `<` 放宽成了 `≤`，把待证结论塞进了 `structure` 字段，甚至造出了一个条件自相矛盾的空真结构。
+`lake build` 只能证明代码符合 Lean 形式类型，不能保证形式类型忠实表达了你的数学命题。哪怕全库零 `sorry` 编译通过，翻译过程仍可能悄悄交换量词、放宽严格不等式、构造空真定义域，甚至把待证结论塞进前提结构体。
 
-**Agentic Lean 4 Formalizer** 是一套不绑定具体模型、仅依赖 Python 标准库的 Lean 4 形式化工作流与工具链，用来把 Markdown 数学蓝图卡片逐步落地为 Lean 代码，并把这类「编译通过但数学不对」的静默翻译漂移揪出来。
-
----
-
-## 它解决什么问题？
-
-社区里已经有不少优秀的 Lean 4 证明搜索 Skill。这个项目重点补齐「项目规模一上来之后」最容易失控的三件事：
-
-1. **蓝图卡片 + 诚实的覆盖度分层。** 每张数学卡都明确标出当前是 `full`（完整覆盖）、`partial`（部分覆盖）、`input`（登记在册的文献输入，而非隐藏公理）还是 `setting`（定义与基础设定）。结合目标/结论卡片的依赖闭包，能一眼看出还差哪几张前置卡就能闭环，也支持把低优先级算例先挂起暂缓。
-2. **只看签名的独立忠实度审核。** 每做完 3–5 张卡，`audit_bundle.py` 会把所有策略证明体全部剥掉，只把原卡陈述、Lean 的 `structure`/`def` 定义、定理签名以及内核展开后的 `#check @...` 类型打包交给**严格只读的独立 Auditor**。同时支持混入一张刻意埋坑的 **canary** 卡片，用来检验 Auditor 有没有在敷衍走过场。
-3. **零 LLM 消耗的本地脚本链（Python ≥ 3.11，零 `pip` 依赖）。** 卡片简报、一行签名提示提取、0-token 本地策略预筛（`rfl` / `simp` / `simp_all` / `omega`）、`trace_state` 抓 Goal、严格模式 `verify.py`（编译 + 声明归属 + 传递公理白名单）以及可选的升级台账 `ledger.jsonl`，全部用原生 Python 在本地跑完。
-
----
-
-## 角色怎么分工？
+**Agentic Lean 4 Formalizer** 脱胎于 100+ 张数学卡片、400+ 个 Lean 模块的真实数学物理科研形式化实战：将 Markdown 蓝图卡片与 Lean 4 声明绑定，把低摩擦的单卡日常证明与带规格指纹的正式验收彻底解耦，并用零 Token 本地机械校验配合全新只读会话的独立签名审查（`Auditor`）守住数学忠实度。
 
 <p align="center">
-  <img src="docs/assets/architecture.zh-CN.svg" alt="Agentic Lean 4 Formalizer 角色分工架构图" width="680"/>
+  <img src="docs/assets/architecture.zh-CN.svg" alt="Lean 4 多角色形式化与独立只读签审架构" width="680"/>
 </p>
 
-- **Orchestrator（主代理）**：加载 [SKILL.zh-CN.md](SKILL.zh-CN.md) 的任意编程/科研 Agent，只管排优先级、写 ≤50 行的紧凑规格和验收，不亲自下场手写几百行 Lean 或死磕编译报错。
-- **Drafter（起草）与 Prover（攻坚）**：都可以接任意兼容 OpenAI 的 API 或本地 CLI；如果不考虑 API 预算，这两个角色完全可以合并成同一个模型。
-- **Auditor（独立只读，绝不写代码）**：只负责对照原卡挑错并给出简短的 **Fix Spec**，具体改代码交回 Prover 落地。只要修复方案会改动卡片的 `Assumptions` 或 `Statement`，`run_role.py` 会强制标为 `needs-human`，停下来等作者确认。
-- **强制独立检查**：如果 Auditor 与 Drafter 或 Prover 配置了同一个模型名，`run_role.py` 默认直接拒绝执行。如果你手头只有一个模型，可以加 `--allow-same-auditor` 放行，脚本会在报告和台账里强制打上 `independence: degraded` 标记，避免事后混为一谈。
+## 实战岗位选型与多模型实测
 
----
+多代理形式化能否跑通、返工多少，核心取决于**谁当总控、谁写证明、谁做独立盲审**。基于数学物理推导与 Lean 4.36.0 证明套件的同题受控实测，我们直接给出经过验证的岗位路由结论：
 
-## 5 分钟快速上手（装好 `elan` 之后）
+- **推荐主力组合：** **`GPT-6.3 Astra (xhigh)`**（或 `GPT-6.2 Astra (xhigh)`）担任 **Orchestrator 主控** · **`GPT-6.2 Sol (xhigh)`** 担任 **Drafter & Prover 起草与证明攻坚** · 全新严格只读会话的 **`GPT-6.3 Astra (xhigh / ultra)`**（或跨家族强推理模型）担任 **Auditor 独立签审**。
+- **Orchestrator 主控必须选更强的推理模型，不能省。** 拆解物理与数学前提、划定接口范围、归因编译报错对主控的推理稳定性和交付纪律要求极高。在 15 道数学物理推导与 Lean 故障修复同题评测（单题严控 `240 秒`、`1,600 字符`上限）中，**`GPT-6.2 Astra (xhigh)`** 与 **`GPT-6.2 Sol (xhigh)`** 均取得 **15/15** 零超时严格通过，其中 `Astra (xhigh)` 在最高难度题组上的总耗时比 `Sol` **快 34.7%**（`161.1 秒` vs `246.7 秒`）；而 **`Gemini 4 Neon (High)`** 在同一限额下仅通过 **4/15**（出现 `8` 次超时与 `3` 次超长）。在端到端 `主控 / 证明 / 签审` 组合矩阵实测中，**`Astra / Sol / Astra` (`xhigh`)** 是唯一 **2/2** 全流程一次性跑通并满足跨模型独立签审的配置，每个验收目标的额度消耗不到全 Astra 方案的一半。
+- **Prover 岗位上，`GPT-6.2 Sol (xhigh)` 明显强于 `Astra`。** 通用推理强不等于一次写出能过 Lean 4 类型检查的证明。在多步科研目标成对首稿测试中（每题两次独立首稿），**`GPT-6.2 Sol (xhigh)`** 首稿直接编译通过 **2/4**，而 **`GPT-6.2 Astra (xhigh)`** 为 **0/4**（反复在结构体投影预期类型和未限定 `simp` 引理上撞墙）；在 6 个全新证明合成题族（限时 `240 秒`）上，**`GPT-6.2 Sol (xhigh)`** 首轮一次通过 **6/6**，领先 **`GPT-6.3 Astra (xhigh)`**（**5/6**，回执中位耗时更快：`74.5 秒` vs `118.7 秒`）与 **`GPT-6.2 Astra (xhigh)`**（**4/6**）。一旦给出 Lean 编译器原生报错，两者在配对修复中均能达到 **5/5**（且无日志盲修时 `Astra` 更少改坏区外步骤）。因此重型证明构造应交由 **`GPT-6.2 Sol (xhigh)`** 主攻（接口清晰的小引理可按需让 `GPT-6.3 Astra (xhigh)` 快速起草），把 **`Astra (xhigh)`** 留给总控拆题与只读签审，各展所长。
+- **最新的 `DeepSeek Flash 1214`（`High` / `Max`）在当前 Lean 证明场景下仍与 `GPT-6.2 Sol (xhigh)` 有明显差距，且开到 `Max` 并无增益。** 我们在 Lean 4.36.0（纯 `Std`，单次限时 `210 秒`）上对 6 道合成补证明题（首稿被拒后最多重试 1 次）与 3 道共用报错修复题（相同坏稿与 Lean 诊断，单次作答）进行了同题对照：
 
-环境要求：**Python ≥ 3.11**，以及已在 `PATH` 上的 **[elan](https://github.com/leanprover/elan)**（或通过环境变量 `FORMALIZER_LAKE` 指定 `lake`）。仓库自带的三套示例都是**纯 Lean 4（`v4.36.0`）、零外部依赖**，不需要下载几个 GB 的 Mathlib 缓存。*（首次拉取 Lean 4.36.0 工具链本身会多花一两分钟。）*
+| 实测指标（Lean 4.36.0 + Std） | `GPT-6.2 Sol (xhigh)` | `DeepSeek Flash 1214 (High)` | `DeepSeek Flash 1214 (Max)` |
+|---|---:|---:|---:|
+| 6 道补证明 · 原流程首稿 | 3/6 | 2/6 | 3/6 |
+| 6 道补证明 · 原流程最多重试 1 次 | **6/6** | 3/6 | 5/6 |
+| 6 道补证明 · 统一公共缩进后首稿 | **6/6** | 5/6 | 4/6 |
+| 6 道补证明 · 统一公共缩进后含重试 | **6/6** | **6/6** | 5/6 |
+| 3 道共用修复（原流程 → 统一公共缩进后） | 0/3 → **3/3** | **3/3** → **3/3** | 1/3 → 2/3 |
+| 6 道首稿总耗时（单题中位数） | **71.1 s** (10.9 s) | 138.3 s (**7.6 s**) | 94.4 s (8.1 s) |
+| 6 道含重试总耗时 | **127.9 s** | 509.4 s | 200.9 s |
 
-### 1. 跑通自带示例的严格验收
+`DeepSeek Flash 1214 (High)` 在短题上响应轻快（首稿中位仅 `7.6 秒`），但在复杂归纳题上容易出现长尾卡顿（含重试总耗时达 `509.4 秒`，含 1 次 `210 秒`超时），首稿一次准确率也落后于百发百中的 **`GPT-6.2 Sol (xhigh)`**（`5/6` vs `6/6`）。将 `Flash 1214` 从 `High` 拉高到 `Max` 后，9 次初始调用耗时更长（`196.2 秒` vs `173.4 秒`）、输出 Token 增加 **19%**（`45,740` vs `38,420`），统一缩进后的首稿通过率反而从 **5/6 降至 4/6**、共用修复从 **3/3 降至 2/3**。主力 Prover 仍应首选 **`GPT-6.2 Sol (xhigh)`**；若引入 `DeepSeek Flash 1214` 做低成本前置快筛，保持 **`High`** 档即可，不必升到 `Max`。
 
-在仓库根目录执行：
+> **为什么要区分“原流程”与“统一公共缩进”？** CLI 模型经常把整段 tactic 代码块统一缩进两格；早期 worker 先做首行 `strip()` 再 `dedent`，会把合法证明切出布局错误（直接导致 `Sol` 的 3 道合法修复从 `3/3` 被误判为 `0/3`）。`v0.2.0` 已在 `lean_worker.py` 中内置整段公共缩进归一化；将两者并列展示，更能说明评测时剥离工具导入噪声对准确选模的重要性。
+
+## 快速上手：核对单张卡片
+
+仅依赖 Python 3.11+ 标准库，将 Lake 加入 `PATH` 或设置 `FORMALIZER_LAKE`。随附三套示例工程均锁定 Lean `4.36.0`，无任何外部包依赖。因 Lake 会写出构建产物，建议在仓库临时副本根目录运行：
+
+```sh
+python scripts/check_cards.py --root examples/mini-blueprint --card triangular-bound
+python scripts/verify.py --root examples/mini-blueprint --card triangular-bound --strict
+```
+
+该示例在**调用者显式提供闭式公式输入**的前提下证明三角数上界。传入 `--card` 时，脚本仅核对目标卡片结构与出链、按需构建所关联模块及其导入依赖，并验证关联声明的模块归属与 `#print axioms` 传递公理白名单（`--strict` 同时拒绝任何含 `sorry` 的编译警告），允许库根与无关卡片暂未完工。**整库集成验收时，将两条命令的 `--card triangular-bound` 去掉即可。**
+
+建库时参阅[卡片格式](references/card-format.md)；用 `scripts/card_brief.py --root examples/mini-blueprint --card triangular-bound` 零 LLM 消耗提取单卡简报与签名提示；用 `scripts/coverage_audit.py --root examples/mini-blueprint --show-core` 跨依赖闭包排定攻坚优先级。
+
+## 正式交付与独立签名审查
+
+起草代码前，先按[规格合约样例](examples/mini-blueprint/contract.json)冻结经作者确认的完整目标类型、允许的显式文献输入与最小下游调用表达式（`$decl`），并独立保存 SHA-256 指纹。交付时按[交付与修订指南](references/verification.md)执行合约验证（自动开启严格模式，并在干净导入环境下核验编译产物赋型与实际调用）。
+
+主控代理对范围与验收负责：
+
+1. **严格隔离签审上下文。** 仅将剥离证明体的严格签名包（`audit_bundle.py --strict`）交给受外部权限限制的全新只读 `Auditor` 会话。
+2. **强制求解与签审模型分离。** 通过重复传入 `--contributor-model` 申报所有求解模型与实质改稿者（或绑定实测 `--run-id`）。默认拒绝与写码/证明同模型的签审配置；强制降级（`--allow-same-auditor`）或未申报贡献者会被标记为 `degraded` 或 `unknown`（仅供诊断，不可用于正式签收）。
+3. **改题必经人类作者拍板。** 即使命令退出码为 `0` 也必须阅读判定报告。`Auditor` 只输出修复规格（Fix Spec）而不直接改码；任何标记 `changes_statement: true` 的发现都会按[角色协议](references/role-protocol.md)自动升级为 `needs-human`。
+
+自建项目时将 [formalizer.example.toml](formalizer.example.toml) 复制为蓝图根目录的 `formalizer.toml`，密钥保存在版本控制之外。**由于 Lean 支持编译期执行任意代码，生成代码与不可信依赖务必在真实容器、沙箱或虚拟机内编译。**
+
+## 零密钥离线演练与计量采集
+
+内置示例自带确定性离线模拟回复。保持三个角色的服务地址与密钥环境变量为空、使用全新输出路径，即可在无 API Key 的环境下完整跑通“局部预筛 → 断点转交 Prover → 注入缺陷（Canary）独立签审”闭环：
 
 ```sh
 python scripts/verify.py --root examples/mini-blueprint --strict
-python scripts/check_cards.py --root examples/mini-blueprint
-python scripts/coverage_audit.py --root examples/mini-blueprint --show-core
-python scripts/card_brief.py --root examples/mini-blueprint --card triangular-bound
-```
-
-想看纯 Lean 4 的范畴论示例，可以跑 [`examples/yoneda-blueprint/`](examples/yoneda-blueprint/)：它完整证明了 Yoneda 引理（包括两个自然性等式）和 Yoneda 嵌入的全忠实性，不依赖 Mathlib。
-
-```sh
-python scripts/verify.py --root examples/yoneda-blueprint --strict
-python scripts/check_cards.py --root examples/yoneda-blueprint
-python scripts/coverage_audit.py --root examples/yoneda-blueprint --show-core
-```
-
-再对刻意埋坑的 `examples/audit-demo` 跑一遍完全相同的严格检查：
-
-```sh
-python scripts/verify.py --root examples/audit-demo --strict
-python scripts/check_cards.py --root examples/audit-demo
-python scripts/coverage_audit.py --root examples/audit-demo
-```
-
-你会看到 `audit-demo` 里的 6 张卡全部零 `sorry`、只用标准公理、编译全绿——但每一张都有致命的数学忠实度问题（空真结构、偷渡结论、量词倒置、不等式放宽、文献输入范围过宽、漏掉自然性条件）。完整拆解见[纯签名审核案例](docs/audit-case-study.zh-CN.md)。
-
-### 2. 无 API Key 体验「填坑 → 升级 → 混入 canary 审核」全闭环
-
-另开一个终端，启动自带的本地 mock 服务：
-
-```sh
-python scripts/mock_llm_server.py --port 8765
-```
-
-回到原终端，把三个角色指向这个本地地址：
-
-```sh
-# Bash / Zsh
-export DRAFTER_BASE_URL=http://127.0.0.1:8765/v1
-export PROVER_BASE_URL=http://127.0.0.1:8765/v1
-export AUDITOR_BASE_URL=http://127.0.0.1:8765/v1
-```
-
-```powershell
-# PowerShell
-$env:DRAFTER_BASE_URL = "http://127.0.0.1:8765/v1"
-$env:PROVER_BASE_URL  = "http://127.0.0.1:8765/v1"
-$env:AUDITOR_BASE_URL = "http://127.0.0.1:8765/v1"
-```
-
-先做一次冒烟测试，再拿一份 `Practice.lean` 的临时副本跑 `lean_worker.py`（里面故意留了两个 `sorry`：第一个会被 0-token `omega` 直接秒掉，第二个留着触发 `stuck.md` 升级）：
-
-```sh
-python scripts/lean_worker.py --root examples/mini-blueprint --backend mock --smoke
 python -c "import shutil; shutil.copyfile('examples/mini-blueprint/lean/Blueprint/Practice.lean', 'Practice.lean')"
-python scripts/lean_worker.py --root examples/mini-blueprint --backend mock --mode fill --file Practice.lean --write --n 1 --rounds 2 --export-stuck stuck.md
+python scripts/lean_worker.py --root examples/mini-blueprint --file Practice.lean --write --n 1 --rounds 2 --export-stuck stuck.md
 ```
 
-最后一条命令预期返回退出码 `1` 并导出 `stuck.md`。接着把它交给 Prover，再试一次混入 canary 的纯签名审核：
+`lean_worker.py` 会先用本地策略解出算术子目标，对剩余目标按预期返回退出码 `1` 并导出断点交接单 `stuck.md`。接着调用 `Prover` 获取候选补丁，并用带埋坑卡片的签名包演练 `Auditor` 校准：
 
 ```sh
 python scripts/run_role.py --root examples/mini-blueprint --role prover --input stuck.md --out prover.md
-
-python scripts/audit_bundle.py --root examples/mini-blueprint triangular-numbers closed-form-input triangular-bound --out audit_bundle.md --canary examples/audit-demo
-python scripts/run_role.py --root examples/mini-blueprint --role auditor --input audit_bundle.md --out audit_report.md --canary-meta audit_bundle.canary.json
-
-python scripts/audit_bundle.py --root examples/audit-demo vacuous-structure smuggled-assumption quantifier-swap strictness-drift input-scope-drift missing-naturality --out demo_bundle.md
-python scripts/run_role.py --root examples/audit-demo --role auditor --input demo_bundle.md --out demo_report.md
+python scripts/verify.py --root examples/audit-demo --strict
+python scripts/audit_bundle.py --root examples/mini-blueprint triangular-bound --strict --out audit_bundle.md --canary examples/audit-demo
+python scripts/run_role.py --root examples/mini-blueprint --role auditor --input audit_bundle.md --out audit_report.md --canary-meta audit_bundle.canary.json --contributor-model mock-drafter
 ```
 
-打开 `audit_report.md` 可以看到隐藏的 canary 被精准揪出，`demo_report.md` 则会列出 6 处缺陷并把涉及改原命题的项标为 `needs-human`。体验完后按 `Ctrl+C` 停掉 mock 服务，删掉刚才生成的临时文件（`Practice.lean`、`stuck.md`、`prover.md`、`*_bundle.*`、`*_report.md`）即可。
+欢迎进一步查看 `examples/audit-demo` 与[审核案例详解](docs/audit-case-study.zh-CN.md)：其中收录了 6 张零 `sorry` 通过 `verify.py --strict` 却“证明了错误数学命题”的典型缺陷卡（空洞结构、偷渡结论、量词交换、严格不等式漂移、文献输入范围扩大、遗漏自然性条件）。
 
----
+开展多模型评测或成本核算时，按[运行数据采集规程](references/collection.md)从首条命令起传入相同的 `--run-id`，即可逐次记录细分 Token（输入、缓存读、缓存写、输出、思考链）、增量导入宿主会话转录（支持 `Antigravity`、`Claude Code`、`Codex`）、合并并行墙时区间，并按外部费率表（`prices.json`）核算 API 等价成本。日常使用默认仅向 `.formalizer/ledger.jsonl` 写入轻量步骤元数据（可随时用 `--no-ledger` 关闭）。
 
-## 配置与安全提醒
-
-把 [formalizer.example.toml](formalizer.example.toml) 复制到你自己的蓝图根目录并改名为 `formalizer.toml`，密钥通过环境变量注入（参考 [.env.example](.env.example)）。每个角色都可以各自选择 `api`、`cli`（提示词走 stdin）或 `mock`。包括 Lean 新模块语法开关 `module_system` 和可选宿主钩子 `--hooks` 在内的全部选项，见 [docs/configuration.md](docs/configuration.md)（英文）。
-
-> [!WARNING]
-> **请把不可信的生成代码放进真正的沙箱里编译。** Lean 允许在编译期执行代码（如 `#eval`、`run_cmd`、`initialize`、`IO.Process`）。脚本里的 `policy.forbidden` 只是一层顺手的词法拦截，**不能替代安全沙箱**。自动跑大模型生成的 Lean 代码时，务必放在容器或虚拟机中执行。
-
----
-
-## 用 `ledger.jsonl` 拿真实数据说话
-
-`lean_worker.py` 和 `run_role.py` 每次运行都会往 `.formalizer/ledger.jsonl` 追加一行元数据（角色、模型、通过/卡住/审核结论、轮数、token 总量与耗时；不存提示词、证明正文和密钥，也可加 `--no-ledger` 关闭）。随时可以汇总统计：
-
-```sh
-python scripts/coverage_audit.py --root examples/mini-blueprint --ledger --json
-```
-
-跑上二三十张卡之后，你就能直接看到便宜的 Drafter 第一轮能吃下多少、升级到 Prover 的频率有多高、Auditor 的 canary 召回率是否稳定，不用靠拍脑袋调参。
-
----
-
-## 我们的配置
-
-这套工作流是从我们自己的私有数学研究蓝图里提炼出来的，日常使用四角色分工：
-
-| 角色 | 模型 |
-| :--- | :--- |
-| Orchestrator（主代理） | Gemini Neon |
-| Drafter（起草与常规证明） | MiniMax M4 |
-| Prover（攻坚与修复） | GPT-6.2 Sol |
-| Read-Only Auditor（独立终审） | GPT-6.2 Astra |
-
-我们的 Prover 和 Auditor 同属一个模型家族，严格来说只能算部分独立，所以靠「剥离证明体 + 全新只读会话 + 固定清单 + canary 抽检」来兜底；如果手头有跨厂商的强推理模型做 Auditor，独立性会更好。
-
-截至 2026 年 12 月，这套流程已在一个私有研究蓝图上实战跑通，覆盖 **106 张数学卡片、434 个 Lean 模块、1,958 个链接声明**，经过多轮纯签名审修循环后全量达到 **0 个 `CRITICAL`**。
-
----
-
-## 文档与协议
-
-- **代理操作手册**：[SKILL.zh-CN.md](SKILL.zh-CN.md) · [English](SKILL.md)
-- **进阶阅读**：[纯签名审核案例](docs/audit-case-study.zh-CN.md)（[English](docs/audit-case-study.md)）· [配置参考](docs/configuration.md)
-- **协议与格式规范**：[卡片格式](references/card-format.md) · [角色交接协议](references/role-protocol.md) · [Mathlib 检索指南](references/mathlib-search.md)
-- **开源协议**：[MIT](LICENSE)
+[配置说明](docs/configuration.md) · [交付与修订](references/verification.md) · [角色协议](references/role-protocol.md) · [数据采集](references/collection.md) · [Mathlib 检索](references/mathlib-search.md) · [许可证](LICENSE)

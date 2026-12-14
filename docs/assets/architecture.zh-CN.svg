@@ -36,7 +36,7 @@
   <circle cx="116" cy="79" r="12" fill="#0C447C"/>
   <text x="116" y="83" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">1</text>
   <text x="348" y="72" font-size="14" font-weight="700" text-anchor="middle" fill="#0C447C">Orchestrator 主代理</text>
-  <text x="348" y="93" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">排优先级 · 写 ≤50 行紧凑规格 · 负责最终验收</text>
+  <text x="348" y="93" font-size="12" font-weight="400" text-anchor="middle" fill="#0C447C">排优先级 · 核定前提与规格 · 负责最终验收</text>
 
   <!-- 连线 1 -> 2/3 -->
   <line x1="340" y1="110" x2="340" y2="146" stroke="#3B82C4" stroke-width="2" marker-end="url(#arr-blue-zh)"/>
@@ -76,7 +76,7 @@
   <circle cx="98" cy="322" r="12" fill="#085041"/>
   <text x="98" y="326" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF">4</text>
   <text x="348" y="315" font-size="14" font-weight="700" text-anchor="middle" fill="#085041">本地机械验收（0 LLM 消耗）</text>
-  <text x="348" y="336" font-size="12" font-weight="400" text-anchor="middle" fill="#085041">lake build · verify.py --strict（传递公理白名单）· check_cards.py</text>
+  <text x="348" y="336" font-size="12" font-weight="400" text-anchor="middle" fill="#085041">verify.py --contract（传递公理白名单）· check_cards.py</text>
 
   <!-- 严格只读隔离边界线 -->
   <line x1="52" y1="382" x2="628" y2="382" stroke="#AFA9EC" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -86,7 +86,7 @@
   <!-- 连线 验收 -> 独立审核 -->
   <line x1="340" y1="354" x2="340" y2="410" stroke="#6F63C8" stroke-width="2" marker-end="url(#arr-purple-zh)"/>
   <rect x="114" y="369" width="216" height="24" rx="6" fill="#FFFFFF"/>
-  <text x="326" y="385" font-size="12" font-weight="500" text-anchor="end" fill="#374151">纯签名包（剥离证明体）+ canary</text>
+  <text x="326" y="385" font-size="12" font-weight="500" text-anchor="end" fill="#374151">签名包 · 按需加入 canary</text>
 
   <!-- 5. 独立只读 Auditor -->
   <rect x="90" y="414" width="500" height="64" rx="10" fill="#CECBF6" stroke="#AFA9EC" stroke-width="1.5"/>

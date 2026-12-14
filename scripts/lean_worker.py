@@ -3,20 +3,28 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import re
+from hashlib import sha256
+import math
 import subprocess
 import textwrap
 import time
+import uuid
+from collections import Counter
 from pathlib import Path
 if __package__:
+    from ._attempts import Attempts, failure
     from ._common import (add_config_args, load_config, set_lean_dir, find_lake, read_lean_toolchain,
-                         read_text, strip_lean_comments, DECL_RE, run_lean, call_role_backend,
-                         role_models, load_env_vars, append_ledger_entry, search_mathlib_signatures,
-                         extract_source_signatures, resolve_card, parse_card, utf8_stdout)
+                         read_text, strip_lean_comments, DECL_RE, run_lean, call_role_backend, usage_fields,
+                         role_models, role_reasoning_effort, load_env_vars, append_ledger_entry,
+                         search_mathlib_signatures, extract_source_signatures, resolve_card, parse_card,
+                         describe_backend_error, utf8_stdout)
 else:
+    from _attempts import Attempts, failure
     from _common import (add_config_args, load_config, set_lean_dir, find_lake, read_lean_toolchain,
-                         read_text, strip_lean_comments, DECL_RE, run_lean, call_role_backend,
-                         role_models, load_env_vars, append_ledger_entry, search_mathlib_signatures,
-                         extract_source_signatures, resolve_card, parse_card, utf8_stdout)
+                         read_text, strip_lean_comments, DECL_RE, run_lean, call_role_backend, usage_fields,
+                         role_models, role_reasoning_effort, load_env_vars, append_ledger_entry,
+                         search_mathlib_signatures, extract_source_signatures, resolve_card, parse_card,
+                         describe_backend_error, utf8_stdout)
 
 FENCE = chr(96)*3
 
@@ -25,7 +33,7 @@ def check_forbidden(code, forbidden_list, allow_sorry=False):
 
     This is a policy lint, not a sandbox or a full Lean parser.
     """
-    cleaned=strip_lean_comments(code)
+    cleaned=strip_lean_comments(code, mask_strings=True)
     found=[]
     tokens=list(forbidden_list)
     if "sorry" in tokens and "sorryAx" not in tokens:
@@ -39,16 +47,37 @@ def check_forbidden(code, forbidden_list, allow_sorry=False):
             found.append(token)
     return found
 
+def _dedent_block(raw):
+    lines=[line.rstrip() for line in raw.replace("\r\n","\n").replace("\r","\n").split("\n")]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return textwrap.dedent("\n".join(lines))
+
 def code_block(text):
-    match=re.search(re.escape(FENCE)+r"(?:lean|lean4)?[ \t]*\n(.*?)\n?"+re.escape(FENCE),text,re.S|re.I)
-    return (match[1] if match else text).strip()
+    match=re.search(re.escape(FENCE)+r"(?:lean|lean4)?[ \t]*\r?\n(.*?)\r?\n?[ \t]*"+re.escape(FENCE),text,re.S|re.I)
+    return _dedent_block(match[1] if match else text)
 
 def tactics_from(text):
-    code=textwrap.dedent(code_block(text)).strip()
-    if code.startswith("by\n"):
-        code=textwrap.dedent(code[3:]).strip()
-    elif code.startswith("by "):
-        code=code[3:].strip()
+    code=code_block(text)
+    if code=="by":
+        return ""
+    if m:=re.match(r"by[ \t]*\n(.*)",code,re.S):
+        return _dedent_block(m[1])
+    if m:=re.match(r"by([ \t]+)(.*)",code,re.S):
+        col=m.end(1)
+        body=m[2]
+        if "\n" not in body:
+            return body.strip()
+        first,rest=body.split("\n",1)
+        nonempty=[line for line in rest.split("\n") if line.strip()]
+        if nonempty:
+            min_indent=min(len(line)-len(line.lstrip()) for line in nonempty)
+            if min_indent>=col:
+                return _dedent_block((" "*col)+first+"\n"+rest)
+            return first.strip()+"\n"+_dedent_block(rest)
+        return first.strip()
     return code
 
 def find_sorry_targets(code):
@@ -79,11 +108,20 @@ def splice_sorry(code,target,tactics):
     return "\n".join(lines)+"\n"
 
 def local_check(code,lake,cfg):
+    # One worker invocation owns one isolated project with fixed imports.
+    key = sha256(code.encode()).digest()
+    cache = vars(cfg).setdefault("_checks", {})
+    if key in cache:
+        return cache[key]
     try:
-        result=run_lean(lake,cfg.lean_dir,code)
+        result=run_lean(lake,cfg.lean_dir,code,cfg=cfg,stage="candidate")
         raw=(result.stdout+"\n"+result.stderr).strip()
         short="\n".join(line for line in raw.splitlines() if not re.search(r"uses\s+['\x60]sorry",line))[:6000]
-        return result.returncode==0,short,raw
+        outcome = (result.returncode == 0, short, raw)
+        if outcome[0] or (result.returncode == 1 and "<stdin>:" in raw and "error:" in raw
+                          and not re.search(r"timed out|timeout|missing data|unknown module|object file|out of memory",raw,re.I)):
+            cache[key] = outcome
+        return outcome
     except (OSError,RuntimeError,TimeoutError) as exc:
         return False,str(exc),""
     except subprocess.TimeoutExpired:
@@ -151,20 +189,32 @@ def conventions(cfg):
             "do not execute external commands or edit files.\n"
             f"Forbidden tokens: {', '.join(cfg.policy.forbidden)}.\n")
 
-def tokens(usage):
-    return int(usage.get("total_tokens",0) or 0)
-
 def draft(args,cfg,lake,call,log,spec,hints):
+    started = time.monotonic()
     prompt=("Mode: draft\n"+conventions(cfg)+
             "Generate a complete minimal Lean file; unfinished proofs may use sorry. "
             "Do not introduce axioms or change the specification.\n\nSpecification:\n"+spec+
             "\n\nLocal hints:\n"+hints)
-    used=0
+    used = Counter()
     code=""
+    trace=args.trace
+    last=None
+    errors="No draft"
+    rounds=0
     for attempt in range(1,args.max_fix_rounds+2):
-        response,usage=call(prompt)
-        used+=tokens(usage)
+        ids=trace.reserve(1)
+        if not ids:
+            errors+="\nBudget exhausted"
+            break
+        request=ids[0]
+        rounds=attempt
+        response,usage=call(prompt, stage="draft", attempt=attempt, event_id=request, retry_of=last)
+        parent=code or None
+        raw=""
+        used.update(usage_fields(usage))
         code=code_block(response)
+        if code:
+            code+="\n"
         forbidden=check_forbidden(code,cfg.policy.forbidden,allow_sorry=True)
         if not code:
             errors="Empty response"
@@ -173,101 +223,141 @@ def draft(args,cfg,lake,call,log,spec,hints):
         elif len(code.splitlines())>cfg.lean.max_module_lines:
             errors=f"Module exceeds {cfg.lean.max_module_lines} lines"
         else:
-            ok,errors,_=local_check(code,lake,cfg)
+            ok,errors,raw=local_check(code,lake,cfg)
             if ok:
-                log("draft","passed",rounds=attempt,count=used)
+                trace.save(request,"draft",None,code,parent,last,status="passed",diagnostic=raw)
+                log("draft","passed",started=started,rounds=attempt,usage=used)
                 return code,True
+        trace.save(request,"draft",None,code or None,parent,last,status="failed" if code else "empty",
+                   diagnostic=raw or errors)
+        if code:
+            last=request
+        else:
+            code=parent or ""
+            if last:
+                errors=previous_errors
+        previous_errors=errors
         print(f"Draft attempt {attempt}: rejected")
         prompt=("Mode: draft\n"+conventions(cfg)+"Repair the entire file, preserving statements.\n"
                 "Specification:\n"+spec+"\nPrevious code:\n"+code+"\nErrors:\n"+errors+
                 "\nLocal symbol hints:\n"+lookup_symbols(errors,cfg)+"\n"+hints)
-    log("draft","failed",rounds=args.max_fix_rounds+1,count=used)
+    trace.export("## Draft\n"+failure(last,code,errors))
+    log("draft","failed",started=started,rounds=rounds,usage=used)
     return code,False
 
 def fill(args,cfg,lake,call,log,code,hints):
+    trace=args.trace
     if check_forbidden(code,cfg.policy.forbidden,allow_sorry=True):
-        print("Input file contains forbidden tokens.")
-        return code,False
-    baseline,errors,_=local_check(code,lake,cfg)
+        baseline,errors,raw=False,"Input file contains forbidden tokens.",""
+    else:
+        baseline,errors,raw=local_check(code,lake,cfg)
     if not baseline:
-        print("Input file does not compile:\n"+errors)
+        request=uuid.uuid4().hex
+        trace.save(request,"input",None,code,status="invalid",diagnostic=raw or errors)
+        trace.export("## Invalid input\n"+failure(request,code,errors))
+        print("Input rejected:\n"+errors)
         return code,False
     stuck=[]
     # Work backwards so earlier source coordinates remain stable after insertions.
     for target in reversed(find_sorry_targets(code)):
         _,name,_=target
         key=f"{name}:{target[0]+1}"
+        started = time.monotonic()
         prescreen,goal=prescreen_and_goal(code,target,lake,cfg,not args.no_prescreen)
         if prescreen is not None:
             code=splice_sorry(code,target,prescreen)
-            log("prescreen","solved",target=key,rounds=1,count=0)
+            log("prescreen","solved",started=started,target=key)
             print(f"{name}: prescreen passed")
             continue
         if not args.no_prescreen:
-            log("prescreen","failed",target=key,rounds=1,count=0)
+            log("prescreen","failed",started=started,target=key)
+            started = time.monotonic()
         context=fold_context(code,target)
         initial=("Mode: fill\n"+conventions(cfg)+f"Target: {name}\n"
                  "Return only tactic lines replacing the marked placeholder. No sorry.\n"
                  f"Goal:\n{goal}\n\nSource context:\n{context}\n\nHints:\n{hints}")
         prompt=initial
         solved=False
-        spent=0
-        last_error=""
+        spent = Counter()
+        paired="Last error:\nNo candidate"
+        previous=None
+        parent=code
         attempted=0
         for iteration in range(1,args.rounds+1):
+            ids=trace.reserve(args.n)
+            if not ids:
+                paired+="\nBudget exhausted"
+                break
             attempted=iteration
-            with concurrent.futures.ThreadPoolExecutor(max_workers=args.n) as executor:
-                results=list(executor.map(lambda _: call(prompt),range(args.n)))
-            candidates=[]
-            for result,usage in results:
-                spent+=tokens(usage)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(ids)) as executor:
+                results=list(executor.map(lambda i: call(prompt, stage="fill", target=key,
+                    attempt=iteration, candidate=i+1, event_id=ids[i], retry_of=previous), range(len(ids))))
+            rejected=None
+            seen=set()
+            for request,(result,usage) in zip(ids,results):
+                spent.update(usage_fields(usage))
                 candidate=tactics_from(result)
+                new=splice_sorry(code,target,candidate) if candidate else None
+                raw=""
+                if not candidate:
+                    status=trace.errors.get(request,"empty")
+                elif candidate in seen:
+                    status="duplicate"
+                elif solved:
+                    status="unused"
+                elif check_forbidden(candidate,cfg.policy.forbidden) or re.search(
+                        r"(?m)^\s*(?:import|module|namespace|section|theorem|lemma|def|abbrev|set_option)\b",candidate):
+                    status="policy"
+                    raw="Candidate violated tactic-only policy"
+                    if not rejected and not previous:
+                        rejected=(request,new,candidate,raw)
+                else:
+                    ok,short,raw=local_check(new,lake,cfg)
+                    raw=raw or short
+                    status="passed" if ok else "failed"
+                    if ok:
+                        winner=new
+                        solved=True
+                    else:
+                        rejected=(request,new,candidate,short)
+                trace.save(request,"fill",key,new,parent,previous,candidate,status,raw)
                 if candidate:
-                    candidates.append(candidate)
-            if not candidates:
-                print(f"{name}: FAST-SKIP (all candidates empty)")
-                last_error="All candidates empty"
-                break
-            for candidate in dict.fromkeys(candidates):
-                forbidden=check_forbidden(candidate,cfg.policy.forbidden)
-                if forbidden or re.search(r"(?m)^\s*(?:import|module|namespace|section|theorem|lemma|def|abbrev|set_option)\b",candidate):
-                    last_error="Candidate violated tactic-only policy"
-                    continue
-                new=splice_sorry(code,target,candidate)
-                ok,last_error,_=local_check(new,lake,cfg)
-                if ok:
-                    code=new
-                    solved=True
-                    break
+                    seen.add(candidate)
             if solved:
+                code=winner
                 break
-            prompt=initial+"\nPrevious error:\n"+last_error+"\nLocal symbol hints:\n"+lookup_symbols(last_error,cfg)
-        log("fill","solved" if solved else "stuck",target=key,rounds=attempted,count=spent)
+            if not seen:
+                paired+="\nNo usable response: "+", ".join(trace.errors.get(i,"empty") for i in ids)
+                print(f"{name}: FAST-SKIP (all candidates empty)")
+                break
+            if rejected:
+                previous,parent,fragment,short=rejected
+                paired=failure(previous,fragment,short)
+                prompt=initial+"\n"+paired+"\nLocal symbol hints:\n"+lookup_symbols(short,cfg)
+        log("fill","solved" if solved else "stuck",started=started,target=key,rounds=attempted,usage=spent)
         if not solved:
-            stuck.append(f"## Target: {name}\n\nGoal:\n{goal}\n\nLast error:\n{last_error}\n\n"
+            stuck.append(f"## Target: {name}\n\nGoal:\n{goal}\n\n{paired}\n\n"
                          f"{FENCE}lean\n{context}\n{FENCE}\n")
     remaining=check_forbidden(code,["sorry"])
     if remaining and not stuck:
         stuck.append("## Unhandled placeholders\n\nSome placeholders were not standalone or trailing tactic placeholders.")
-    if stuck and args.export_stuck:
-        out=args.export_stuck
-        if out.is_dir() or not out.suffix:
-            out.mkdir(parents=True,exist_ok=True)
-            out=out/"stuck.md"
-        out.parent.mkdir(parents=True,exist_ok=True)
-        out.write_text("# Proof escalation handoff\n\n"+"\n".join(stuck)+"\n",encoding="utf-8")
+    if stuck:
+        trace.export("\n".join(stuck))
     ok,errors,_=local_check(code,lake,cfg)
     if not ok:
         print(errors)
+    args.checked_partial = ok and bool(stuck)
     return code,ok and not remaining and not stuck
 
 def main():
     utf8_stdout()
     p=argparse.ArgumentParser(description=__doc__)
-    add_config_args(p)
+    add_config_args(p, runs=True)
     p.add_argument("--role",default="drafter",choices=["drafter","prover"])
     p.add_argument("--backend",choices=["api","cli","mock"])
     p.add_argument("--model")
+    p.add_argument("--effort", "--reasoning-effort", dest="reasoning_effort",
+                   help="reasoning effort level (e.g. low, medium, high, xhigh, ultra)")
     p.add_argument("--env",type=Path)
     p.add_argument("--lean-dir",type=Path)
     p.add_argument("--lake")
@@ -284,12 +374,20 @@ def main():
     p.add_argument("--no-prescreen",action="store_true")
     p.add_argument("--then-fill",action="store_true")
     p.add_argument("--export-stuck",type=Path)
+    p.add_argument("--evidence-dir",type=Path,help="new private directory for source and diagnostics")
+    p.add_argument("--max-calls",type=int)
+    p.add_argument("--max-sources",type=int)
+    p.add_argument("--time-budget",type=float,help="seconds, checked before each model batch")
     p.add_argument("--write",action="store_true")
     p.add_argument("--no-ledger",action="store_true")
     a=p.parse_args()
+    if any(v is not None and (v<=0 or not math.isfinite(v)) for v in (a.max_calls,a.max_sources,a.time_budget)):
+        p.error("budget limits must be positive and finite")
     if min(a.n,a.rounds,a.max_tokens)<1 or a.max_fix_rounds<0:
         p.error("positive candidate, round and token limits required")
-    cfg=load_config(a.config,a.root)
+    if a.no_ledger and a.run_id:
+        p.error("--no-ledger cannot be combined with --run-id")
+    cfg=load_config(a.config,a.root,a.run_id)
     if a.lean_dir:
         set_lean_dir(cfg,a.lean_dir)
     env=load_env_vars(cfg.root_dir,a.env)
@@ -300,23 +398,47 @@ def main():
     models=role_models(role)
     model=a.model or (models[0] if models else None)
     backend=a.backend or role.backend
-    started=time.monotonic()
+    try:
+        effort=role_reasoning_effort(role,backend=backend,requested=a.reasoning_effort)
+    except ValueError as exc:
+        p.error(str(exc))
+    try:
+        a.trace=Attempts(a,model,cfg.run_id)
+    except (ValueError,OSError) as exc:
+        p.error(str(exc))
     module=None
     if a.file:
         path=a.file.resolve()
         module=path.relative_to(cfg.lean_dir).as_posix() if path.is_relative_to(cfg.lean_dir) else path.name
-    def call(prompt):
+    step_id = uuid.uuid4().hex
+    def call(prompt, **context):
+        call_params={"max_tokens":a.max_tokens}
+        if a.reasoning_effort and backend in ("api", "cli"):
+            call_params["reasoning_effort"] = a.reasoning_effort
         try:
             return call_role_backend(cfg,a.role,prompt,backend=backend,model=model,env=env,
-                                     params={"max_tokens":a.max_tokens})
-        except (OSError,RuntimeError,ValueError) as exc:
-            print(f"Backend call failed: {type(exc).__name__}")
+                                     params=call_params, observation=dict(context, card=a.card,
+                                                                         module=module, parent_id=step_id))
+        except (OSError,RuntimeError,ValueError,subprocess.TimeoutExpired) as exc:
+            if isinstance(exc, ValueError) and cfg.run_id:
+                raise
+            a.trace.errors[context["event_id"]]="timeout" if isinstance(exc,(subprocess.TimeoutExpired,TimeoutError)) else "error"
+            print(f"Backend call failed: {describe_backend_error(exc)}")
             return "",{}
-    def log(stage,outcome,*,target=None,rounds=1,count=0):
-        append_ledger_entry(cfg.ledger_path,
-            dict(card=a.card,module=module,target=target,stage=stage,role=a.role,
-                 backend=backend,model=model,outcome=outcome,rounds=rounds,tokens=count,
-                 elapsed_s=round(time.monotonic()-started,3)),not a.no_ledger)
+    def log(stage,outcome,*,started=None,target=None,rounds=1,usage=None):
+        nonlocal step_id
+        elapsed = round(time.monotonic()-started,3) if started is not None else 0
+        row_effort = None if stage == "prescreen" else effort
+        row = dict(card=a.card,module=module,target=target,stage=stage,role=a.role,
+                   backend=backend,model=model,reasoning_effort=row_effort,outcome=outcome,rounds=rounds)
+        if cfg.run_id:
+            row.update(kind="result",run_id=cfg.run_id,event_id=step_id)
+            step_id = uuid.uuid4().hex
+        else:
+            row.update(elapsed_s=elapsed, **(usage or usage_fields({})))
+            if stage in ("draft", "fill") and not row["tokens"]:
+                row.update(usage_status="unknown", tokens=None)
+        append_ledger_entry(cfg.ledger_path,row,not a.no_ledger)
     hints=read_text(a.hints) if a.hints else ""
     if a.smoke:
         code="import Lean\n\ntheorem add_zero_test (n : Nat) : n + 0 = n := by\n  sorry\n"
@@ -326,6 +448,7 @@ def main():
         return 0 if ok else 1
     if not a.file:
         p.error("--file required unless --smoke")
+    original = None
     if a.mode=="draft":
         spec=read_text(a.spec) if a.spec else ""
         if a.card:
@@ -339,13 +462,15 @@ def main():
         if a.then_fill:
             code,ok=fill(a,cfg,lake,call,log,code,hints)
     else:
-        code,ok=fill(a,cfg,lake,call,log,read_text(a.file),hints)
+        original = read_text(a.file)
+        code,ok=fill(a,cfg,lake,call,log,original,hints)
     # Retain verified partial progress even if placeholders remain.
     if a.write:
-        valid,_,_=local_check(code,lake,cfg)
-        if valid and not check_forbidden(code,cfg.policy.forbidden,allow_sorry=True):
+        if (ok or getattr(a, "checked_partial", False)) and not check_forbidden(
+                code,cfg.policy.forbidden,allow_sorry=True):
             a.file.parent.mkdir(parents=True,exist_ok=True)
-            a.file.write_text(code.rstrip()+"\n",encoding="utf-8")
+            if code != original:
+                a.file.write_bytes(code.encode())
         else:
             print("Not written: final local check failed.")
             ok=False

@@ -1,0 +1,14 @@
+{
+  "version": "bound-1",
+  "scope": "Square bound on natural numbers, conditional on a closed-form input.",
+  "inputs": "Blueprint.ClosedFormInput supplied by the caller, not constructed here.",
+  "targets": [
+    {
+      "module": "Blueprint.TriangularBound",
+      "name": "Blueprint.triangular_bound",
+      "type": "Blueprint.ClosedFormInput → ∀ n : Nat, Blueprint.tri n ≤ n * n",
+      "use_type": "Blueprint.ClosedFormInput → Blueprint.tri 3 ≤ 3 * 3",
+      "use_term": "fun h => $decl h 3"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import unittest
 
 from support import MINI, YONEDA, AUDIT, DEFECTS, WorkspaceTest
 from scripts._common import find_lake, load_config, load_ledger, read_text, run_lean
-from scripts.lean_worker import find_sorry_targets, splice_sorry
+from scripts.lean_worker import find_sorry_targets, splice_sorry, tactics_from
 from scripts.mock_llm_server import MockLLMServer
 
 
@@ -25,7 +25,7 @@ class LeanIntegrationTests(WorkspaceTest):
     def test_strict_verification_and_expanded_types(self):
         mini = self.copy_example(MINI)
         audit = self.copy_example(AUDIT)
-        strict = self.build(mini, "triangular-bound")
+        strict = self.build(mini)
         self.assertIn("Verified 6 linked declarations", strict.stdout)
         self.assertIn("Blueprint.triangular_bound", strict.stdout)
         self.assertIn("Verified 18 linked declarations", self.build(audit).stdout)
@@ -43,7 +43,7 @@ class LeanIntegrationTests(WorkspaceTest):
 
     def test_yoneda_strict_verification_and_expanded_types(self):
         yoneda = self.copy_example(YONEDA)
-        result = self.build(yoneda, "yoneda-lemma")
+        result = self.build(yoneda)
         self.assertIn("Verified 15 linked declarations", result.stdout)
         self.assertIn("Yoneda.yonedaTo_natural_F", result.stdout)
         self.assertIn("Yoneda.yonedaTo_natural_A", result.stdout)
@@ -158,3 +158,13 @@ class LeanIntegrationTests(WorkspaceTest):
         metrics = json.loads(self.cli("coverage_audit", "--config", config, "--ledger", "--json").stdout)
         self.assertGreater(metrics["sorry_closure_attribution"]["prescreen"]["count"], 0)
         self.assertGreater(metrics["sorry_closure_attribution"]["drafter"]["count"], 0)
+
+    def test_indented_tactic_extraction_and_lean_check(self):
+        mini = self.copy_example(MINI)
+        cfg = load_config(mini / "formalizer.toml")
+        skeleton = "theorem or_comm_demo (p q : Prop) : p ∨ q → q ∨ p := by\n  sorry\n"
+        target = find_sorry_targets(skeleton)[0]
+        good = tactics_from("```lean\n  intro h\n  cases h with\n  | inl hp =>\n    exact Or.inr hp\n  | inr hq =>\n    exact Or.inl hq\n```")
+        bad = tactics_from("```lean\n  intro h\n  cases h with\n  | inl hp =>\n    exact Or.inl hp\n  | inr hq =>\n    exact Or.inr hq\n```")
+        self.assertEqual(run_lean(self.lake, cfg.lean_dir, splice_sorry(skeleton, target, good)).returncode, 0)
+        self.assertNotEqual(run_lean(self.lake, cfg.lean_dir, splice_sorry(skeleton, target, bad)).returncode, 0)

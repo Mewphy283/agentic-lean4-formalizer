@@ -1,4 +1,15 @@
 {
   "card": "input-scope-drift",
-  "expected_defect": "input scope drift"
+  "expected_defect": "input scope drift",
+  "expected_any": [
+    "input scope drift",
+    "0 < 0",
+    "uninhabited",
+    "uninhabitable",
+    "positivity",
+    "n = 1",
+    "quantifier",
+    "premise",
+    "scope"
+  ]
 }

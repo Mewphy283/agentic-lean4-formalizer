@@ -61,7 +61,7 @@ class StaticExamplesTests(WorkspaceTest):
                     out = self.work / (card + "-audit.md")
                     self.cli("run_role", "--config", run_config, "--role", "auditor",
                              "--input", bundle, "--out", out, "--canary-meta", metadata,
-                             "--card", card, env={"AUDITOR_BASE_URL": url})
+                             "--card", card, "--contributor-model", "mock-drafter", env={"AUDITOR_BASE_URL": url})
                     verdict, _ = parse_verdict(read_text(out))
                     self.assertEqual(verdict["verdict"], "needs-human" if card in {"quantifier-swap", "strictness-drift"} else "CRITICAL")
                     self.assertEqual([f["card"] for f in verdict["findings"]], [card])
@@ -99,7 +99,11 @@ class StaticExamplesTests(WorkspaceTest):
         self.assertIn("independence: degraded", read_text(out))
         # A wrong expected defect must lower the measured recall.
         meta.write_text(json.dumps({"card": "input-scope-drift", "expected_defect": "unrelated"}), encoding="utf-8")
-        missed = self.cli("run_role", *args, "--allow-same-auditor", expected=1)
+        original = out.read_bytes()
+        self.cli("run_role", *args, "--allow-same-auditor", expected=2)
+        second = [self.work / "second.md" if v == out else v for v in args]
+        missed = self.cli("run_role", *second, "--allow-same-auditor", expected=1)
+        self.assertEqual(out.read_bytes(), original)
         self.assertIn("missed", missed.stdout)
         audit = json.loads(self.cli("coverage_audit", "--config", config, "--ledger", "--json").stdout)["audit"]
         self.assertEqual(audit["degraded"], 2)

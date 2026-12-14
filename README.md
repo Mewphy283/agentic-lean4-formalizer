@@ -1,158 +1,84 @@
 # Agentic Lean 4 Formalizer
 
-[简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Agent instructions](SKILL.md) · [Configuration](docs/configuration.md) · [Audit case study](docs/audit-case-study.md)
 
-Lean's kernel will catch every broken proof, **but it will happily accept a broken formalization**. Ask an LLM to formalize a theorem and it may hand you a green `lake build` with zero `sorry`—while quietly swapping `∃ C, ∀ n` to `∀ n, ∃ C`, weakening `<` to `≤`, smuggling the conclusion into a `structure` field, or defining a vacuous input type.
+`lake build` only proves that a proof matches its formal Lean type—not that the Lean type matches your mathematics. A green build can still hide a swapped quantifier, a weakened inequality, a vacuous domain, or a conclusion smuggled into a hypothesis structure.
 
-**Agentic Lean 4 Formalizer** is a lightweight, model-agnostic workflow and Python stdlib toolchain for turning Markdown mathematical blueprint cards into Lean 4—and catching those silent translation bugs before they poison downstream results.
-
----
-
-## Why use this?
-
-Plenty of great Lean 4 agent skills already exist for proof search. This repo focuses on the surrounding workflow once a project grows past a handful of files:
-
-1. **Blueprint cards with honest coverage.** Every math card declares whether it is `full`, `partial`, `input` (an explicit cited assumption, not a hidden axiom), or `setting` (definitions and setup). Dependency closure on target/claim cards tells you which upstream results still block a main theorem—and lets you defer lower-priority examples without losing track of them.
-2. **Signature-only, independent faithfulness audits.** Every 3–5 cards, `audit_bundle.py` strips out all tactic proof bodies and packs only the math statements, Lean `structure`/`def` bodies, theorem signatures, and kernel-expanded `#check @...` types. A separate, strictly read-only **Auditor** checks whether the Lean code actually says what the math card says—tested with a hidden planted-bug **canary** so you know if the auditor is asleep at the wheel.
-3. **Zero-LLM local plumbing (Python ≥ 3.11, zero `pip` deps).** Card briefings, one-line signature hints, local 0-token tactic prescreening (`rfl` / `simp` / `simp_all` / `omega`), `trace_state` goal capture, strict `verify.py` builds + transitive axiom whitelisting, and an optional escalation ledger (`ledger.jsonl`) all run locally with standard Python.
-
----
-
-## How the roles fit together
+Shaped by a 100+ card, 400+ module mathematical-physics formalization workflow, **Agentic Lean 4 Formalizer** binds Markdown blueprint cards to Lean 4 declarations, decouples fast single-card proof iteration from contract-pinned formal acceptance, and pairs zero-token mechanical checks with a fresh, read-only signature `Auditor`.
 
 <p align="center">
-  <img src="docs/assets/architecture.svg" alt="Agentic Lean 4 Formalizer Role Architecture" width="680"/>
+  <img src="docs/assets/architecture.svg" alt="Role-separated Lean 4 formalization and independent read-only audit architecture" width="680"/>
 </p>
 
-- **Orchestrator**: Whatever coding or research agent loads [SKILL.md](SKILL.md). Keeps context small, writes ≤50-line specs, and stays out of raw proof loops.
-- **Drafter** & **Prover**: Can use any OpenAI-compatible API or CLI—and if API budget isn't a concern, you can merge them into one model.
-- **Auditor (strictly read-only, never writes code)**: Diagnoses translation drift and writes short **Fix Specs**, which go back to the Prover to implement. If a Fix Spec would alter a card's `Assumptions` or `Statement`, `run_role.py` automatically marks it `needs-human` and pauses for the human author.
-- **Enforced separation**: `run_role.py` refuses to run an Auditor that shares a model name with the Drafter or Prover. If you only have access to one model, pass `--allow-same-auditor`—it will run, and stamp `independence: degraded` on the report and ledger so you never lose track of it.
+## Battle-tested role routing & benchmarks
 
----
+Multi-agent formalization succeeds or stalls on role assignment. Controlled multi-model trials across our mathematical-physics benchmark and synthetic Lean 4.36.0 proof suites point to a clear production stack:
 
-## 5-minute quickstart (after installing `elan`)
+- **Recommended default stack:** **`GPT-6.3 Astra (xhigh)`** (or `GPT-6.2 Astra (xhigh)`) as **Orchestrator** · **`GPT-6.2 Sol (xhigh)`** as **Drafter & Prover** · a fresh, strictly read-only **`GPT-6.3 Astra (xhigh / ultra)`** (or cross-family reasoner) session as **Auditor**.
+- **Do not skimp on the Orchestrator.** Scoping assumptions, decomposing obligations, and diagnosing compiler feedback require a top-tier reasoner with reliable delivery discipline. On a 15-problem mathematical-physics and Lean repair benchmark under tight per-task caps (`240 s`, `1,600` chars), **`GPT-6.2 Astra (xhigh)`** and **`GPT-6.2 Sol (xhigh)`** both scored **15/15** strict passes with zero timeouts—with `Astra (xhigh)` clearing the hardest tier **34.7% faster** than `Sol` (`161.1 s` vs `246.7 s`). Under the same limits, **`Gemini 4 Neon (High)`** delivered only **4/15** (`8` timeouts, `3` over-length responses). In end-to-end `Orchestrator / Prover / Auditor` matrix runs, **`Astra / Sol / Astra` (`xhigh`)** was the only pairing to clear **2/2** full workflows with independent sign-off, cutting quota cost per accepted target by more than half versus an all-Astra stack.
+- **`GPT-6.2 Sol (xhigh)` outperforms `Astra` as the primary Prover.** General reasoning strength does not automatically translate into one-shot Lean 4 elaboration success. On paired multi-step research targets (two independent first drafts each), **`GPT-6.2 Sol (xhigh)`** compiled **2/4** first drafts cleanly while **`GPT-6.2 Astra (xhigh)`** went **0/4**, repeatedly tripping over Lean projection typing and unqualified `simp` lemmas. Across 6 unseen proof-synthesis families (`240 s` cap), **`GPT-6.2 Sol (xhigh)`** solved **6/6** on the first attempt, ahead of **`GPT-6.3 Astra (xhigh)`** (**5/6**, with faster median latency `74.5 s` vs `118.7 s`) and **`GPT-6.2 Astra (xhigh)`** (**4/6**). Once given Lean compiler diagnostics, both `Sol` and `Astra` reached **5/5** on matched repairs (and `Astra` introduced fewer out-of-zone edits when logs were withheld). Put **`GPT-6.2 Sol (xhigh)`** on heavy proof construction—optionally letting `GPT-6.3 Astra (xhigh)` draft small, cleanly scoped lemmas—and keep `Astra` focused on orchestration and read-only auditing.
+- **`DeepSeek Flash 1214` (`High` / `Max`) still trails `GPT-6.2 Sol (xhigh)` on Lean proving—and `Max` is not worth the extra spend.** We ran a head-to-head on Lean 4.36.0 (`Std` only, `210 s` limit per call) across 6 synthetic proof-filling tasks (at most 1 retry on rejection) plus 3 shared broken-proof repair tasks (1 attempt each, identical Lean diagnostics):
 
-Requirements: **Python ≥ 3.11** and **[elan](https://github.com/leanprover/elan)** on `PATH` (or `FORMALIZER_LAKE` set). All three bundled examples are **pure Lean 4 (`v4.36.0`) with zero external packages**—no multi-GB Mathlib cache needed. *(Downloading Lean 4.36.0 for the very first time may take a couple of minutes.)*
+| Metric (Lean 4.36.0 + Std) | `GPT-6.2 Sol (xhigh)` | `DeepSeek Flash 1214 (High)` | `DeepSeek Flash 1214 (Max)` |
+|---|---:|---:|---:|
+| Proof gaps · 1st attempt (raw worker) | 3/6 | 2/6 | 3/6 |
+| Proof gaps · ≤1 retry (raw worker) | **6/6** | 3/6 | 5/6 |
+| Proof gaps · 1st attempt (block indent normalized) | **6/6** | 5/6 | 4/6 |
+| Proof gaps · ≤1 retry (block indent normalized) | **6/6** | **6/6** | 5/6 |
+| Shared repair tasks (raw worker → indent normalized) | 0/3 → **3/3** | **3/3** → **3/3** | 1/3 → 2/3 |
+| 6 first drafts total latency (median) | **71.1 s** (10.9 s) | 138.3 s (**7.6 s**) | 94.4 s (8.1 s) |
+| 6 tasks total latency incl. retries | **127.9 s** | 509.4 s | 200.9 s |
 
-### 1. Verify the bundled examples
+`DeepSeek Flash 1214 (High)` is snappy on short goals (`7.6 s` median first draft), but suffers severe long-tail latency spikes on harder inductive obligations (`509.4 s` with retries, including a `210 s` timeout) and still lags `Sol (xhigh)` on first-draft accuracy (`5/6` vs `6/6`). Pushing `Flash 1214` from `High` to `Max` across the 9 initial calls burned more time (`196.2 s` vs `173.4 s`) and **19% more output tokens** (`45,740` vs `38,420`) while *lowering* normalized accuracy (`4/6` first drafts, `2/3` shared repairs). Keep **`GPT-6.2 Sol (xhigh)`** as your primary Prover; if you use `DeepSeek Flash 1214` for fast budget prescreening, leave it on **`High`**.
 
-From the repo root:
+> **Why report block-indent normalization?** CLI provers frequently indent an entire fenced tactic block uniformly. Earlier worker builds stripped whitespace from line 1 before `dedent`, turning valid proofs into Lean layout errors (dropping `Sol` repairs from `3/3` to `0/3`). `v0.2.0` normalizes common block indentation in `lean_worker.py` out of the box; reporting both numbers shows why separating harness formatting from proof validity is essential when routing models.
+
+## Quickstart: check one card
+
+Requires Python 3.11+ (standard library only) and Lake on `PATH` (or `FORMALIZER_LAKE`). All three bundled example projects target Lean `4.36.0` with zero external packages. Run in a disposable copy of the repository root since Lake writes build artifacts:
+
+```sh
+python scripts/check_cards.py --root examples/mini-blueprint --card triangular-bound
+python scripts/verify.py --root examples/mini-blueprint --card triangular-bound --strict
+```
+
+The mini example proves an upper bound **conditional on** an explicit closed-form input supplied by the caller. Scoped `--card` checks validate that card's structure and outgoing links, build only its linked modules and their imports, verify declaration origins and transitive `#print axioms` against the whitelist, and (under `--strict`) reject any `sorry` build warnings—even while the library root or unrelated cards remain unfinished. **Remove `--card triangular-bound` from both commands for full-library integration.**
+
+See [card-format.md](references/card-format.md) to structure your own blueprint, `scripts/card_brief.py --root examples/mini-blueprint --card triangular-bound` for zero-LLM card briefings and signature hints, and `scripts/coverage_audit.py --root examples/mini-blueprint --show-core` to prioritize work across dependency closures.
+
+## Formal delivery & independent signature audit
+
+Before drafting, freeze an author-approved [contract](examples/mini-blueprint/contract.json) specifying exact target types, allowed explicit inputs, and a clean downstream use expression (`$decl`), and record its SHA-256 digest independently. Follow the [delivery guide](references/verification.md) to run contract verification (which implies `--strict` and probes compiled artifacts in a clean import environment).
+
+The Orchestrator owns scope and acceptance:
+
+1. **Isolate the Auditor.** Send only the proof-stripped strict signature bundle (`audit_bundle.py --strict`) to a fresh, externally restricted read-only `Auditor` session.
+2. **Enforce solver–reviewer separation.** Declare every solver and substantive editor via repeated `--contributor-model` flags (or bind to a measured `--run-id`). Overlapping auditor and solver models are rejected by default; `--allow-same-auditor` or undeclared contributors mark reports `degraded` or `unknown` (diagnostic only, never formal sign-off).
+3. **Gate mathematical changes on human approval.** Read the verdict even on exit `0`. The Auditor outputs Fix Specs rather than code patches, and any finding with `changes_statement: true` is automatically normalized to `needs-human` per the [role protocol](references/role-protocol.md).
+
+To configure a project, copy [formalizer.example.toml](formalizer.example.toml) to `formalizer.toml` and keep API keys outside version control. **Always compile generated Lean and untrusted dependencies inside a real container, sandbox, or VM**—Lean supports arbitrary compile-time execution.
+
+## Keyless offline walkthrough & telemetry
+
+All bundled examples include deterministic in-process mock responses so you can exercise the entire escalation and canary-audit pipeline offline without API keys (leave role base URLs and key variables unset, and write to fresh output paths):
 
 ```sh
 python scripts/verify.py --root examples/mini-blueprint --strict
-python scripts/check_cards.py --root examples/mini-blueprint
-python scripts/coverage_audit.py --root examples/mini-blueprint --show-core
-python scripts/card_brief.py --root examples/mini-blueprint --card triangular-bound
-```
-
-For a category-theory example with no Mathlib, try [`examples/yoneda-blueprint/`](examples/yoneda-blueprint/): it proves the Yoneda lemma (including both naturality laws) and the fully faithful Yoneda embedding.
-
-```sh
-python scripts/verify.py --root examples/yoneda-blueprint --strict
-python scripts/check_cards.py --root examples/yoneda-blueprint
-python scripts/coverage_audit.py --root examples/yoneda-blueprint --show-core
-```
-
-Now run the exact same strict checks on `examples/audit-demo`:
-
-```sh
-python scripts/verify.py --root examples/audit-demo --strict
-python scripts/check_cards.py --root examples/audit-demo
-python scripts/coverage_audit.py --root examples/audit-demo
-```
-
-All 6 cards in `audit-demo` compile cleanly with zero `sorry` and only standard axioms—yet every single one is mathematically unfaithful (vacuous structure, smuggled conclusion, swapped quantifiers, weakened bound, over-broad literature input, and dropped naturality). See the [audit case study](docs/audit-case-study.md) for the full breakdown.
-
-### 2. Try the full worker + escalation + canary-audit loop (no API key needed)
-
-Start the built-in local mock server in one terminal:
-
-```sh
-python scripts/mock_llm_server.py --port 8765
-```
-
-In your main terminal, point the three roles at it:
-
-```sh
-# Bash / Zsh
-export DRAFTER_BASE_URL=http://127.0.0.1:8765/v1
-export PROVER_BASE_URL=http://127.0.0.1:8765/v1
-export AUDITOR_BASE_URL=http://127.0.0.1:8765/v1
-```
-
-```powershell
-# PowerShell
-$env:DRAFTER_BASE_URL = "http://127.0.0.1:8765/v1"
-$env:PROVER_BASE_URL  = "http://127.0.0.1:8765/v1"
-$env:AUDITOR_BASE_URL = "http://127.0.0.1:8765/v1"
-```
-
-Run the smoke test, then run `lean_worker.py` on a disposable copy of `Practice.lean` (it has two `sorry`s: one closed immediately by 0-token `omega`, one left stuck to exercise escalation):
-
-```sh
-python scripts/lean_worker.py --root examples/mini-blueprint --backend mock --smoke
 python -c "import shutil; shutil.copyfile('examples/mini-blueprint/lean/Blueprint/Practice.lean', 'Practice.lean')"
-python scripts/lean_worker.py --root examples/mini-blueprint --backend mock --mode fill --file Practice.lean --write --n 1 --rounds 2 --export-stuck stuck.md
+python scripts/lean_worker.py --root examples/mini-blueprint --file Practice.lean --write --n 1 --rounds 2 --export-stuck stuck.md
 ```
 
-The fill command intentionally exits `1` after solving the first goal and exporting `stuck.md`. Hand `stuck.md` to the Prover, then run a signature-only audit with a hidden canary mixed in from `examples/audit-demo`:
+The worker solves the arithmetic subgoal via local prescreening, exits `1` on the remaining obligation, and exports a structured handoff (`stuck.md`). Escalate it to the `Prover` role and run a canary-calibrated `Auditor` check:
 
 ```sh
 python scripts/run_role.py --root examples/mini-blueprint --role prover --input stuck.md --out prover.md
-
-python scripts/audit_bundle.py --root examples/mini-blueprint triangular-numbers closed-form-input triangular-bound --out audit_bundle.md --canary examples/audit-demo
-python scripts/run_role.py --root examples/mini-blueprint --role auditor --input audit_bundle.md --out audit_report.md --canary-meta audit_bundle.canary.json
-
-python scripts/audit_bundle.py --root examples/audit-demo vacuous-structure smuggled-assumption quantifier-swap strictness-drift input-scope-drift missing-naturality --out demo_bundle.md
-python scripts/run_role.py --root examples/audit-demo --role auditor --input demo_bundle.md --out demo_report.md
+python scripts/verify.py --root examples/audit-demo --strict
+python scripts/audit_bundle.py --root examples/mini-blueprint triangular-bound --strict --out audit_bundle.md --canary examples/audit-demo
+python scripts/run_role.py --root examples/mini-blueprint --role auditor --input audit_bundle.md --out audit_report.md --canary-meta audit_bundle.canary.json --contributor-model mock-drafter
 ```
 
-Check `audit_report.md` (canary caught) and `demo_report.md` (all 6 defects flagged, with statement-changing bugs gated as `needs-human`). When you're done, hit `Ctrl+C` on the mock server and delete the temporary files (`Practice.lean`, `stuck.md`, `prover.md`, `*_bundle.*`, `*_report.md`).
+Explore `examples/audit-demo` and the [audit case study](docs/audit-case-study.md) for six subtle cards that pass `verify.py --strict` with zero `sorry` while Formalizing the Wrong Mathematics™ (vacuous structure, smuggled conclusion, quantifier swap, strictness drift, input scope drift, and dropped naturality).
 
----
+For controlled benchmarks and cost accounting, pass a shared `--run-id` from the first command following the [collection procedure](references/collection.md) to record per-attempt token breakdowns (`prompt`, `cached`, `cache_write`, `completion`, `reasoning`), host-session transcript imports (`Antigravity`, `Claude Code`, `Codex`), wall-time interval unions, and versioned API-equivalent pricing (`prices.json`). Routine daily checks log lightweight step metadata to `.formalizer/ledger.jsonl` (disable anytime with `--no-ledger`).
 
-## Configuration & Security
-
-Copy [formalizer.example.toml](formalizer.example.toml) to `formalizer.toml` at the root of your blueprint project and put API keys in environment variables (see [.env.example](.env.example)). Every role can independently use an OpenAI-compatible `api`, a `cli` command template (prompt sent over stdin), or `mock`. Full options—including `module_system` for Lean's `module`/`public import` syntax and opt-in `--hooks`—live in [docs/configuration.md](docs/configuration.md).
-
-> [!WARNING]
-> **Run untrusted Lean code in a real sandbox.** Lean can execute arbitrary code at compile time (`#eval`, `run_cmd`, `initialize`, `IO.Process`, etc.). `policy.forbidden` catches obvious patterns as a convenience, **not** as a security boundary. If you let an LLM generate Lean files automatically, run builds inside a container or VM.
-
----
-
-## Tracking escalation with `ledger.jsonl`
-
-Every run of `lean_worker.py` and `run_role.py` appends one small JSON metadata line to `.formalizer/ledger.jsonl` (roles, model names, pass/stuck/verdict outcomes, round counts, token totals, timing—never prompts, proofs, or keys; pass `--no-ledger` to disable). Aggregate it anytime with:
-
-```sh
-python scripts/coverage_audit.py --root examples/mini-blueprint --ledger --json
-```
-
-This lets you measure—instead of guessing—how much work your cheap Drafter clears on round 1, how often you escalate to the Prover, and what your Auditor's canary recall looks like.
-
----
-
-## Our setup
-
-We built this workflow while formalizing a private mathematical research blueprint and currently run four roles:
-
-| Role | Model |
-| :--- | :--- |
-| Orchestrator | Gemini Neon |
-| Drafter | MiniMax M4 |
-| Prover | GPT-6.2 Sol |
-| Read-Only Auditor | GPT-6.2 Astra |
-
-Because our Prover and Auditor come from the same model family, they only give partial independence—so we rely on proof-stripped bundles, fresh read-only sessions, a fixed checklist, and canary checks. If you have a strong model from a different provider for the Auditor, even better.
-
-As of December 2026, this setup has been tested on a private blueprint with **106 math cards, 434 Lean modules, and 1,958 linked declarations**, reaching **0 `CRITICAL`** findings after multiple rounds of signature-only auditing and patching.
-
----
-
-## Docs & License
-
-- **Agent manual**: [SKILL.md](SKILL.md) · [中文手册](SKILL.zh-CN.md)
-- **Guides**: [Audit case study](docs/audit-case-study.md) ([中文](docs/audit-case-study.zh-CN.md)) · [Configuration](docs/configuration.md)
-- **Specs**: [Card format](references/card-format.md) · [Role protocol](references/role-protocol.md) · [Mathlib search](references/mathlib-search.md)
-- **License**: [MIT](LICENSE)
+[Configuration](docs/configuration.md) · [Delivery & repair checks](references/verification.md) · [Role protocol](references/role-protocol.md) · [Run collection](references/collection.md) · [Mathlib search](references/mathlib-search.md) · [License](LICENSE)

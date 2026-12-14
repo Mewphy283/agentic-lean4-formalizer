@@ -11,6 +11,7 @@ lake = ""
 module_system = false
 allowed_axioms = ["propext", "Classical.choice", "Quot.sound"]
 max_module_lines = 280
+verify_timeout = 600
 
 [policy]
 deferred = []

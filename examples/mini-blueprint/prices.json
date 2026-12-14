@@ -1,0 +1,14 @@
+{
+  "version": "synthetic-v1",
+  "date": "2026-01-01",
+  "source": "Synthetic data for arithmetic tests only",
+  "service_tier": "example",
+  "currency": "USD",
+  "models": {
+    "sample": {
+      "threshold": 1000,
+      "standard": {"input": 2, "cached": 0.2, "output": 8, "write_30m": 3, "write_12h": 5},
+      "long": {"input": 4, "cached": 0.4, "output": 16, "write": 6}
+    }
+  }
+}
